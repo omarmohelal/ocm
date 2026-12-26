@@ -44,19 +44,18 @@ func NewGCController(
 		clusterLister:  clusterInformer.Lister(),
 		clusterPatcher: clusterPatcher,
 	}
-	if len(gcResourceList) != 0 {
-		gcResources := []schema.GroupVersionResource{}
-		for _, gcResource := range gcResourceList {
-			subStrings := strings.Split(gcResource, "/")
-			if len(subStrings) != 3 {
-				klog.Errorf("invalid gc-resource-list flag: %v", gcResources)
-				continue
-			}
-			gcResources = append(gcResources, schema.GroupVersionResource{
-				Group: subStrings[0], Version: subStrings[1], Resource: subStrings[2]})
+	gcResources := []schema.GroupVersionResource{}
+	for _, gcResource := range gcResourceList {
+		subStrings := strings.Split(gcResource, "/")
+		if len(subStrings) != 3 {
+			klog.Errorf("invalid gc-resource-list flag: %v", gcResource)
+			continue
 		}
-		controller.gcResourcesController = newGCResourcesController(metadataClient, gcResources)
+		gcResources = append(gcResources, schema.GroupVersionResource{
+			Group: subStrings[0], Version: subStrings[1], Resource: subStrings[2]})
 	}
+	// An empty list is valid: there is nothing to clean up, but sync still has to remove the gc finalizer.
+	controller.gcResourcesController = newGCResourcesController(metadataClient, gcResources)
 
 	return factory.New().
 		WithInformersQueueKeysFunc(queue.QueueKeyByMetaName, clusterInformer.Informer()).

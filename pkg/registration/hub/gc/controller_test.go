@@ -173,3 +173,33 @@ func TestGController(t *testing.T) {
 		})
 	}
 }
+
+func TestGCControllerWithEmptyResourceList(t *testing.T) {
+	cluster := testinghelpers.NewDeletingManagedClusterWithFinalizers([]string{commonhelpers.GcFinalizer})
+	clusterClient := fakeclusterclient.NewSimpleClientset(cluster)
+	clusterInformerFactory := clusterinformers.NewSharedInformerFactory(clusterClient, time.Minute*10)
+	if err := clusterInformerFactory.Cluster().V1().ManagedClusters().Informer().GetStore().Add(cluster); err != nil {
+		t.Fatal(err)
+	}
+
+	ctrl := NewGCController(
+		clusterInformerFactory.Cluster().V1().ManagedClusters(),
+		clusterClient,
+		fakemetadataclient.NewSimpleMetadataClient(fakemetadataclient.NewTestScheme()),
+		nil,
+	)
+
+	syncContext := testingcommon.NewFakeSyncContext(t, cluster.Name)
+	if err := ctrl.Sync(t.Context(), syncContext, cluster.Name); err != nil {
+		t.Fatal(err)
+	}
+
+	testingcommon.AssertActions(t, clusterClient.Actions(), "patch", "patch")
+	managedCluster := &clusterv1.ManagedCluster{}
+	if err := json.Unmarshal(clusterClient.Actions()[1].(clienttesting.PatchAction).GetPatch(), managedCluster); err != nil {
+		t.Fatal(err)
+	}
+	if len(managedCluster.Finalizers) != 0 {
+		t.Errorf("expected no finalizer")
+	}
+}
